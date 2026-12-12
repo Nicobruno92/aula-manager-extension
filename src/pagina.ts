@@ -8,22 +8,10 @@ import { adaptadorPara } from "./adaptadores";
 import type { Adaptador } from "./adaptadores/adaptador";
 import { completar, type Estado, type Resumen } from "./completar";
 import type { Envio } from "./envio";
+import { bajarInforme, encabezadoDelInforme, informeCsv, nombreDelInforme } from "./informe";
+import { CLASES, LEYENDAS, marcar } from "./marcas";
 
 const ID_DEL_PANEL = "aula-manager-panel";
-const CLASES: Record<Estado, string> = {
-  completado: "am-completado",
-  ya_tenia: "am-ya-tenia",
-  con_problemas: "am-con-problemas",
-  no_encontrado: "am-no-encontrado",
-  sin_datos: "am-sin-datos",
-};
-const LEYENDAS: Record<Estado, string> = {
-  completado: "completados",
-  ya_tenia: "ya tenían nota (no se tocaron)",
-  con_problemas: "con problemas (no se tocaron)",
-  no_encontrado: "no están en lo que mandó Aula Manager",
-  sin_datos: "sin datos para esta acta",
-};
 
 function elemento<K extends keyof HTMLElementTagNameMap>(etiqueta: K, texto = "", clase = ""): HTMLElementTagNameMap[K] {
   const nuevo = document.createElement(etiqueta);
@@ -32,13 +20,11 @@ function elemento<K extends keyof HTMLElementTagNameMap>(etiqueta: K, texto = ""
   return nuevo;
 }
 
-function marcar(resumen: Resumen): void {
-  for (const { fila, estado, problemas, avisos } of resumen.filas) {
-    // Only our own classes change: Guaraní's classes drive its scripts.
-    fila.elemento.classList.remove(...Object.values(CLASES));
-    fila.elemento.classList.add(CLASES[estado]);
-    fila.elemento.title = `Aula Manager: ${[LEYENDAS[estado], ...problemas, ...avisos].join("; ")}`;
-  }
+// A button of the panel: type «button», since inside Guaraní's form a plain button would submit it.
+function botonDelPanel(texto: string, clase: string): HTMLButtonElement {
+  const boton = elemento("button", texto, clase);
+  boton.type = "button";
+  return boton;
 }
 
 function mostrarResumen(lista: HTMLUListElement, resumen: Resumen): void {
@@ -46,8 +32,9 @@ function mostrarResumen(lista: HTMLUListElement, resumen: Resumen): void {
   for (const estado of Object.keys(LEYENDAS) as Estado[]) {
     if (resumen.cuantos[estado]) lista.append(elemento("li", `${resumen.cuantos[estado]} ${LEYENDAS[estado]}`, CLASES[estado]));
   }
-  for (const { fila, problemas, avisos } of resumen.filas) {
+  for (const { fila, problemas, diferencias, avisos } of resumen.filas) {
     if (problemas.length) lista.append(elemento("li", `DNI ${fila.documento}: ${problemas.join("; ")}`, "am-detalle"));
+    if (diferencias.length) lista.append(elemento("li", `DNI ${fila.documento}: ${diferencias.join("; ")}`, "am-diferencia"));
     if (avisos.length) lista.append(elemento("li", `DNI ${fila.documento}: ${avisos.join("; ")}`, "am-aviso"));
   }
 }
@@ -70,22 +57,36 @@ function panel(adaptador: Adaptador, envio: Envio | null): HTMLElement {
   raiz.append(elemento("p", `Notas de ${envio.comision}: ${envio.alumnos.length} alumnos, generadas el ${generado}.`));
   const sobrescribir = elemento("input");
   sobrescribir.type = "checkbox";
-  const etiqueta = elemento("label", " Reemplazar lo que ya está cargado");
+  // Unchecked, what the page already has is compared and never overwritten.
+  const etiqueta = elemento("label", " Reemplazar lo que ya está cargado (si no, se compara y no se pisa)");
   etiqueta.prepend(sobrescribir);
-  const boton = elemento("button", "Completar esta página", "am-boton");
-  boton.type = "button"; // inside Guaraní's form, a plain button would submit it
+  const boton = botonDelPanel("Completar esta página", "am-boton");
+  // The report of the last «Completar»: DNIs and values only, downloaded as CSV.
+  const bajar = botonDelPanel("Bajar el informe", "am-boton-secundario");
+  bajar.hidden = true;
+  let ultimo: Resumen | null = null;
+  bajar.addEventListener("click", () => {
+    if (!ultimo) return;
+    const encabezado = encabezadoDelInforme(adaptador, document, envio);
+    bajarInforme(document, informeCsv(ultimo.informe, encabezado), nombreDelInforme(encabezado));
+  });
   const lista = elemento("ul");
   const avisosDeLaPagina = elemento("div");
   mostrarAvisos(avisosDeLaPagina, adaptador);
   const botones = adaptador.botones ?? { guardar: "Guardar", cerrar: "Cerrar y firmar el acta" };
   const aviso = elemento("p", `Revisá las filas marcadas y apretá «${botones.guardar}» en la plataforma. «${botones.cerrar}» lo hacés vos.`, "am-aviso");
-  boton.addEventListener("click", () => {
-    const resumen = completar(adaptador, document, envio, sobrescribir.checked);
+  boton.addEventListener("click", async () => {
+    // The CBC recalculates after the parciales go in: the button waits, so it is not pressed twice meanwhile.
+    boton.disabled = true;
+    const resumen = await completar(adaptador, document, envio, sobrescribir.checked);
+    boton.disabled = false;
+    ultimo = resumen;
+    bajar.hidden = false;
     marcar(resumen);
     mostrarResumen(lista, resumen);
     mostrarAvisos(avisosDeLaPagina, adaptador);
   });
-  raiz.append(avisosDeLaPagina, etiqueta, boton, lista, aviso);
+  raiz.append(avisosDeLaPagina, etiqueta, boton, bajar, lista, aviso);
   return raiz;
 }
 

@@ -58,9 +58,11 @@ GENERADO = "2026-11-16T10:00:00-03:00"
 ENVIO_CBC_COMISION = {
     "version": 1, "plataforma": "cbc", "comision": "99901 · Biología", "generado": GENERADO,
     "alumnos": [
-        {"dni": "41000000", "instancias": {"regularidad": {"primer_parcial": "8", "segundo_parcial": "7", "condicion": "PROM", "nota": "8"}}},
+        # Condición is what the act must compute (checked, never written); Nota only for EXA with the final taken.
+        {"dni": "41000000", "instancias": {"regularidad": {"primer_parcial": "8", "segundo_parcial": "7", "condicion": "PROM"}}},
         {"dni": "41000001", "instancias": {"regularidad": {"primer_parcial": "6", "segundo_parcial": "4", "condicion": "EXA", "nota": "5"}}},
-        {"dni": "41000002", "instancias": {"regularidad": {"primer_parcial": "2", "segundo_parcial": "3", "condicion": "INS", "nota": "3"}}},
+        {"dni": "41000002", "instancias": {"regularidad": {"primer_parcial": "7", "segundo_parcial": "5", "condicion": "EXA", "nota": "6"}}},
+        {"dni": "41000003", "instancias": {"regularidad": {"primer_parcial": "2", "segundo_parcial": "3", "condicion": "INS"}}},
     ],
 }
 ENVIO_CBC_LIBRES = {
@@ -104,6 +106,23 @@ th, mat-header-cell { color: #757575; font-size: 12px; font-weight: 500; }
 td input, mat-cell input { width: 48px; padding: 4px; }
 mat-paginator { display: flex; gap: 12px; justify-content: flex-end; padding: 10px; font-size: 12px; color: #757575; }
 .filtro input, body > input { margin: 10px 0; padding: 6px; width: 220px; }
+/* The commission act copies the real DOM: app-root, mat-sidenav-container, a form around the table. */
+mat-icon { display: none; }
+app-root > mat-toolbar { justify-content: space-between; }
+.nav-tool-items { display: flex; gap: 12px; align-items: center; }
+.nav-tool-items a { display: none; }
+mat-sidenav-container { display: flex; gap: 20px; padding: 16px; }
+mat-sidenav { flex: 0 0 230px; align-self: start; background: #fff; padding: 12px 16px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.titulo_acta h4 { margin: 4px 0; font-size: 18px; }
+.periodo-acta { display: block; color: #757575; font-size: 12px; }
+.chip-estado { display: inline-block; margin: 8px 0; padding: 2px 10px; border-radius: 12px; background: #e3f2e8; color: #2f6b4f; font-size: 12px; }
+.datos_acta { font-size: 13px; } .datos_acta dt { color: #757575; font-size: 11px; } .datos_acta dd { margin: 0 0 6px; }
+.acta-acciones button { display: block; width: 100%; margin: 8px 0; padding: 8px; border: 0; border-radius: 4px; background: #1f2a5a; color: #fff; }
+mat-sidenav-content { flex: 1; }
+.pie-tabla { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #757575; }
+.mat-mdc-paginator-container, .mat-mdc-paginator-page-size, .mat-mdc-paginator-range-actions { display: flex; gap: 10px; align-items: center; }
+.mat-mdc-paginator-range-actions button { display: none; }
+td input.nota { width: 36px; text-align: center; }
 """
 MAQUILLAJE_GUARANI = """
 body { margin: 0; font: 13px "Helvetica Neue", Arial, sans-serif; background: #f2f2f2; color: #333; }
@@ -186,6 +205,8 @@ def capturar_completada(contexto: BrowserContext, trabajador: Worker, host: str,
     pagina = abrir_plataforma(contexto, host, archivo, maquillaje)
     poner_panel(pagina, guardado)
     pagina.click("#aula-manager-panel .am-boton")
+    # The button stays disabled while the CBC act recalculates.
+    pagina.wait_for_selector("#aula-manager-panel .am-boton:enabled")
     pagina.wait_for_timeout(ESPERA_MS)
     pagina.screenshot(path=str(SALIDA / destino))
     pagina.close()
