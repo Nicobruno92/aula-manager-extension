@@ -299,14 +299,20 @@ export const cbc: Adaptador = {
     if (acta && sinAbrir(documento)) {
       avisos.push("Esta acta todavía no está abierta. Tocá «Abrir Acta» en la plataforma y después volvé a «Completar esta página». La extensión no la abre.");
     } else if (acta && cerrada(documento, acta)) {
-      avisos.push("Esta acta no tiene casilleros para cargar notas: está «Incorporada» (cerrada). La extensión no completa nada. Si hay que corregirla, sistemas tiene que reabrirla.");
+      // Seen live (2026-12-12): an open commission act shows every box disabled to the finals user.
+      // The chip tells the two cases apart: a closed act, or an open one this user cannot edit.
+      avisos.push(estadoDelActa(documento) === ESTADO_CERRADA
+        ? "Esta acta está «Incorporada» (cerrada): la extensión no completa nada. Si hay que corregirla, sistemas tiene que reabrirla."
+        : "Esta acta no te deja cargar notas con el usuario con el que entraste (cada usuario carga sus actas: regulares, finales o libres). La extensión no completa nada: entrá con el usuario de esta acta.");
     }
     const rango = rangoDelPaginador(documento);
     if (rango && (rango.desde > 1 || rango.hasta < rango.total)) {
       avisos.push(
         `Esta página muestra los alumnos ${rango.desde} a ${rango.hasta} de ${rango.total}: solo se completan esos. ` +
-        "Para verlos todos juntos, elegí más filas en «Items per page» (al pie de la tabla) y volvé a tocar «Completar esta página». " +
-        "Si no, grabá con «Grabar Notas», pasá a la página siguiente y volvé a completar.",
+        // The act shows at most 50 rows («Items per page»: 10, 25 or 50); it has no «all» option.
+        (rango.total > 50
+          ? "El acta muestra hasta 50 por página: elegí 50 en «Items per page» (al pie de la tabla), completá, grabá con «Grabar Notas», pasá a la página siguiente y volvé a tocar «Completar esta página»."
+          : "Elegí 50 en «Items per page» (al pie de la tabla) para verlos a todos en una página y volvé a tocar «Completar esta página»."),
       );
     }
     return avisos;

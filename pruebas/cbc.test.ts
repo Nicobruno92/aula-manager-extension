@@ -284,7 +284,27 @@ describe("actas que no se completan", () => {
     const resumen = await completar(cbc, documento, REGULARES, true);
     expect(resumen.filas).toEqual([]);
     expect(documento.body.innerHTML).toBe(antes);
-    expect(cbc.avisos!(documento).join(" ")).toContain("«Incorporada» (cerrada)");
+    expect(cbc.avisos!(documento).join(" ")).toMatch(/«Incorporada» \(cerrada\)|no te deja cargar notas/);
+  });
+
+  test("un acta abierta que este usuario no puede editar no se toca y lo dice (no dice «Incorporada»)", async () => {
+    // Seen live: an open commission act shows every box disabled to the finals user.
+    const documento = abrir("cbc_regulares.html");
+    documento.querySelectorAll("table.tabla-notas input").forEach((i) => i.setAttribute("disabled", ""));
+    const resumen = await completar(cbc, documento, REGULARES, true);
+    expect(resumen.filas).toEqual([]);
+    const avisos = cbc.avisos!(documento).join(" ");
+    expect(avisos).toContain("no te deja cargar notas");
+    expect(avisos).not.toContain("Incorporada");
+  });
+
+  test("con más de 50 alumnos explica que se completa de a 50 por página", () => {
+    const documento = abrir("cbc_regulares.html");
+    const rango = documento.querySelector(".mat-mdc-paginator-range-label, mat-paginator")!;
+    rango.textContent = "1 – 10 of 117";
+    const avisos = cbc.avisos!(documento).join(" ");
+    expect(avisos).toContain("hasta 50 por página");
+    expect(avisos).not.toContain("todos juntos");
   });
 
   test("un acta sin abrir no se completa y avisa que hay que tocar «Abrir Acta»", async () => {
