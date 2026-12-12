@@ -245,6 +245,8 @@ function salirDe(elemento: Control): void {
   elemento.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
 }
 
+const CAMPOS_PARCIALES = ["primer_parcial", "segundo_parcial"];
+
 export const cbc: Adaptador = {
   id: "cbc",
   nombre: "Actas del CBC",
@@ -255,6 +257,10 @@ export const cbc: Adaptador = {
   // Cursada («promedio») is left out: Aula Manager does not send it, and Condición and Nota already follow from it.
   camposDelActa: ["primer_parcial", "segundo_parcial", "condicion", "nota"],
   calculados: ["condicion"],
+  // Many docentes avoid the 3 in a failed parcial and write 2: same condition, not a difference.
+  equivalente(nombre, enLaPagina, enAulaManager) {
+    return CAMPOS_PARCIALES.includes(nombre) && enLaPagina.trim() === "2" && enAulaManager.trim() === "3";
+  },
   dependientes: ["nota"],
 
   // As a person types: into the box, the value, out of the box (which recalculates).

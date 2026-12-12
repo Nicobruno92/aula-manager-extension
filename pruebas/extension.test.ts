@@ -272,7 +272,7 @@ describe("el script para inyectar a mano (sin el ícono)", () => {
     version: 1, plataforma: "cbc", comision: "99901 · Biología", generado: "2026-12-12T10:00:00-03:00",
     alumnos: [
       { dni: "41000001", instancias: { regularidad: { primer_parcial: "6", segundo_parcial: "4", condicion: "EXA", nota: "5" } } },
-      { dni: "41000005", instancias: { regularidad: { primer_parcial: "3", segundo_parcial: "3", condicion: "INS" } } },
+      { dni: "41000005", instancias: { regularidad: { primer_parcial: "3", segundo_parcial: "4", condicion: "INS" } } },
     ],
   };
 
@@ -289,8 +289,8 @@ describe("el script para inyectar a mano (sin el ícono)", () => {
     const { descargas } = vigilarDescargas();
     const revision = await actas.revisar(JSON.parse(JSON.stringify(ENVIO_CBC)), { bajar: true });
     expect(revision.cuantos).toMatchObject({ completado: 1, difiere: 1, no_encontrado: 4 });
-    expect(revision.informe).toContainEqual({ documento: "41000005", instancia: "regularidad", campo: "segundo_parcial", en_la_pagina: "2", en_aula_manager: "3", resultado: "difiere" });
-    expect(revision.csv).toContain("41000005,regularidad,segundo_parcial,2,3,difiere");
+    expect(revision.informe).toContainEqual({ documento: "41000005", instancia: "regularidad", campo: "segundo_parcial", en_la_pagina: "2", en_aula_manager: "4", resultado: "difiere" });
+    expect(revision.csv).toContain("41000005,regularidad,segundo_parcial,2,4,difiere");
     expect(revision.encabezado.acta).toBe("Comisión 99901 · Segundo Cuatrimestre de 2026");
     expect(descargas).toHaveLength(1);
     expect(document.querySelectorAll("tbody tr")[5].classList.contains("am-difiere")).toBe(true);

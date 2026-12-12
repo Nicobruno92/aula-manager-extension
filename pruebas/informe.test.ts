@@ -48,7 +48,7 @@ const REVISION = envio([
   ["41000001", { primer_parcial: "6", segundo_parcial: "4", condicion: "EXA", nota: "5" }], // loads into empty boxes
   ["41000002", { primer_parcial: "7", segundo_parcial: "5", condicion: "EXA", nota: "6" }], // coincides; the final goes into «A»
   ["41000004", { primer_parcial: "8", segundo_parcial: "9", condicion: "PROM" }], // all coincides
-  ["41000005", { primer_parcial: "3", segundo_parcial: "3", condicion: "INS" }], // segundo parcial differs
+  ["41000005", { primer_parcial: "3", segundo_parcial: "4", condicion: "INS" }], // segundo parcial differs (2 for a 3 would coincide)
   ["41000099", { primer_parcial: "9", segundo_parcial: "9", condicion: "PROM" }], // on another page of the act
 ]);
 
@@ -72,9 +72,9 @@ describe("verificar sin reemplazar", () => {
     ]);
     expect([caja(documento, "n1_1").value, caja(documento, "n2_1").value, caja(documento, "n3_1").value]).toEqual(["6", "4", "5"]);
     expect(caja(documento, "n3_2").value).toBe("6");
-    // Not overwritten: the act keeps its 2, and Aula Manager's 3 is in the detail.
+    // Not overwritten: the act keeps its 2, and Aula Manager's 4 is in the detail.
     expect(caja(documento, "n2_5").value).toBe("2");
-    expect(resumen.filas[5].diferencias).toEqual(["segundo_parcial: acta 2 · Aula Manager 3"]);
+    expect(resumen.filas[5].diferencias).toEqual(["segundo_parcial: acta 2 · Aula Manager 4"]);
     expect(resumen.filas[5].problemas).toEqual([]);
     expect(resumen.cuantos).toEqual({ completado: 2, para_revisar: 0, ya_tenia: 2, difiere: 1, con_problemas: 0, no_encontrado: 1, sin_datos: 0 });
   });
@@ -102,7 +102,7 @@ describe("verificar sin reemplazar", () => {
       ["41000004", "segundo_parcial", "9", "9", "coincide"],
       ["41000004", "condicion", "PROM", "PROM", "coincide"],
       ["41000005", "primer_parcial", "3", "3", "coincide"],
-      ["41000005", "segundo_parcial", "2", "3", "difiere"],
+      ["41000005", "segundo_parcial", "2", "4", "difiere"],
       ["41000005", "condicion", "INS", "INS", "coincide"],
     ]);
     expect(resumen.informe.every((f) => f.instancia === "regularidad")).toBe(true);
@@ -112,9 +112,9 @@ describe("verificar sin reemplazar", () => {
   test("con «Reemplazar» lo distinto se pisa y queda como cargado", async () => {
     const documento = actaParaRevisar();
     const resumen = await completar(cbc, documento, REVISION, true);
-    expect(caja(documento, "n2_5").value).toBe("3");
+    expect(caja(documento, "n2_5").value).toBe("4");
     expect(resumen.filas[5].estado).toBe("completado");
-    expect(lineas(resumen.filas[5].informe)[1]).toEqual(["41000005", "segundo_parcial", "2", "3", "cargado"]);
+    expect(lineas(resumen.filas[5].informe)[1]).toEqual(["41000005", "segundo_parcial", "2", "4", "cargado"]);
   });
 
   test("un parcial que Aula Manager mandó ajustado se carga, la fila queda para revisar y el informe dice el valor propio", async () => {
@@ -225,7 +225,7 @@ describe("el informe en CSV", () => {
       "# aula_manager: 99901 · Biología",
       "documento,instancia,campo,en_la_pagina,en_aula_manager,resultado,ajustado_desde",
     ]);
-    expect(renglones).toContain("41000005,regularidad,segundo_parcial,2,3,difiere,");
+    expect(renglones).toContain("41000005,regularidad,segundo_parcial,2,4,difiere,");
     expect(renglones).toHaveLength(5 + resumen.informe.length);
     // Every «Apellido y Nombre» of the act stays out.
     const nombres = Array.from(documento.querySelectorAll(".cdk-column-apenom")).map((c) => c.textContent!.trim()).filter((n) => n && n !== "Apellido y Nombre");

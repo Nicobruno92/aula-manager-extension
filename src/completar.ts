@@ -24,6 +24,12 @@
 // A field Aula Manager sent adjusted (``ajustados`` in the envío: on the CBC, a parcial
 // lowered so the act computes the cátedra's condition) leaves the row «para_revisar»,
 // with Aula Manager's own value in the row's notices and in the report.
+//
+// Two kinds of loaded value that differ from what Aula Manager sent are not differences
+// when the platform still computes Aula Manager's condition: the real grade of a parcial
+// sent adjusted (the adjustment was only needed to get that condition), and what the
+// adapter calls ``equivalente`` (the CBC's 2 for a failed 3). They wait for the second
+// round; if the computed value differs, they are differences like any other.
 
 import type { Adaptador, Control, FilaDePagina } from "./adaptadores/adaptador";
 import type { AlumnoEnviado, Campos, Envio, Instancia } from "./envio";
@@ -80,6 +86,8 @@ interface Progreso {
   informe: FilaDeInforme[];
   escritos: number;
   revisar: boolean;
+  aConfirmar: { nombre: string; enLaPagina: string }[]; // accepted only if the platform computes what Aula Manager expects
+  conValorPropio: string[]; // adjusted fields whose page already holds Aula Manager's own value, accepted
 }
 
 // A field ready to be written, with what it showed before.
@@ -176,11 +184,35 @@ function anotar(progreso: Progreso, nombre: string, enLaPagina: string, resultad
   if (resultado === "difiere") progreso.diferencias.push(`${nombre}: acta ${enLaPagina || "(vacía)"} · Aula Manager ${enAulaManager || "(nada)"}`);
 }
 
+// A loaded value that differs from Aula Manager's but may be accepted once the platform
+// recalculated: the adjusted field's real grade, or the adapter's equivalent value.
+function aceptableSiCalcula(adaptador: Adaptador, progreso: Progreso, nombre: string, enLaPagina: string): boolean {
+  if (!adaptador.calculados?.length) return false;
+  const propio = progreso.ajustados[nombre];
+  if (propio !== undefined && comparable(enLaPagina) === comparable(propio)) return true;
+  return adaptador.equivalente?.(nombre, enLaPagina, progreso.campos[nombre]) ?? false;
+}
+
+// Settles the values waiting for the recalculation: they coincide when the platform
+// computed what Aula Manager expected, and differ otherwise.
+function resolverAConfirmar(progreso: Progreso, calculoDistinto: boolean): void {
+  for (const { nombre, enLaPagina } of progreso.aConfirmar) {
+    anotar(progreso, nombre, enLaPagina, calculoDistinto ? "difiere" : "coincide");
+    const propio = progreso.ajustados[nombre];
+    if (!calculoDistinto && propio !== undefined && comparable(enLaPagina) === comparable(propio)) progreso.conValorPropio.push(nombre);
+  }
+  progreso.aConfirmar = [];
+}
+
 // One field to write, or why not: null when it coincides, differs or cannot take the value.
-function preparar(progreso: Progreso, nombre: string, elemento: Control, sobrescribir: boolean, vacios: string[]): Escritura | null {
+function preparar(adaptador: Adaptador, progreso: Progreso, nombre: string, elemento: Control, sobrescribir: boolean, vacios: string[]): Escritura | null {
   const valor = progreso.campos[nombre];
   const antes = textoVisible(elemento);
   const veredicto = comparar(antes, valor, vacios, sobrescribir);
+  if (veredicto === "difiere" && aceptableSiCalcula(adaptador, progreso, nombre, antes)) {
+    progreso.aConfirmar.push({ nombre, enLaPagina: antes });
+    return null;
+  }
   if (veredicto !== "cargar") {
     anotar(progreso, nombre, antes, veredicto);
     return null;
@@ -228,7 +260,7 @@ function primeraVuelta(adaptador: Adaptador, progreso: Progreso, sobrescribir: b
         anotar(progreso, nombre, textoVisible(elemento), "problema");
       }
     } else {
-      const escritura = preparar(progreso, nombre, elemento, sobrescribir, vacios);
+      const escritura = preparar(adaptador, progreso, nombre, elemento, sobrescribir, vacios);
       if (escritura) escrituras.push(escritura);
     }
   }
@@ -264,15 +296,13 @@ function verificarCalculado(progreso: Progreso, nombre: string, calculado: strin
 function segundaVuelta(adaptador: Adaptador, progreso: Progreso, sobrescribir: boolean, vacios: string[]): void {
   const { fila, campos } = progreso;
   const nombres = enOrden(Object.keys(campos));
-  let calculoDistinto = false;
-  for (const nombre of nombres.filter((n) => adaptador.calculados?.includes(n))) {
-    const calculado = fila.texto?.(nombre) ?? "";
-    if (comparable(calculado) === comparable(campos[nombre])) {
-      anotar(progreso, nombre, calculado, "coincide");
-    } else {
-      calculoDistinto = true;
-      verificarCalculado(progreso, nombre, calculado);
-    }
+  const calculados = nombres.filter((n) => adaptador.calculados?.includes(n)).map((nombre) => ({ nombre, calculado: fila.texto?.(nombre) ?? "" }));
+  const calculoDistinto = calculados.some(({ nombre, calculado }) => comparable(calculado) !== comparable(campos[nombre]));
+  // Before checking the computed values, so a rejected one already counts as a difference.
+  resolverAConfirmar(progreso, calculoDistinto);
+  for (const { nombre, calculado } of calculados) {
+    if (comparable(calculado) === comparable(campos[nombre])) anotar(progreso, nombre, calculado, "coincide");
+    else verificarCalculado(progreso, nombre, calculado);
   }
   for (const nombre of nombres.filter((n) => adaptador.dependientes?.includes(n))) {
     // Looked up again: the platform may have redrawn the cell while recalculating.
@@ -290,7 +320,7 @@ function segundaVuelta(adaptador: Adaptador, progreso: Progreso, sobrescribir: b
         anotar(progreso, nombre, textoVisible(elemento), "problema");
       }
     } else {
-      const escritura = preparar(progreso, nombre, elemento, sobrescribir, vacios);
+      const escritura = preparar(adaptador, progreso, nombre, elemento, sobrescribir, vacios);
       if (escritura) {
         (adaptador.escribir ?? escribir)(escritura.elemento, escritura.valor);
         anotar(progreso, nombre, escritura.antes, "cargado");
@@ -303,8 +333,10 @@ function segundaVuelta(adaptador: Adaptador, progreso: Progreso, sobrescribir: b
 // Fields sent that the rounds never reached (the row stopped at a problem) go in the
 // report as problems; fields the page holds and Aula Manager did not send, when they
 // carry a value someone loaded, as «sin_dato_en_aula_manager». Then in field order.
-function cerrarInforme(adaptador: Adaptador, progreso: Progreso, vacios: string[]): void {
+function cerrarInforme(adaptador: Adaptador, progreso: Progreso, vacios: string[]): Progreso {
   const { fila, campos } = progreso;
+  // Never checked against a recalculation (the row stopped earlier): not accepted.
+  resolverAConfirmar(progreso, true);
   const anotados = new Set(progreso.informe.map((f) => f.campo));
   for (const nombre of Object.keys(campos).filter((n) => !anotados.has(n))) {
     anotar(progreso, nombre, valorEnLaPagina(adaptador, fila, nombre) ?? "", "problema");
@@ -316,6 +348,7 @@ function cerrarInforme(adaptador: Adaptador, progreso: Progreso, vacios: string[
     }
   }
   progreso.informe.sort((a, b) => indice(a.campo) - indice(b.campo));
+  return progreso;
 }
 
 // A row with nothing from Aula Manager: every field the page shows, so the report
@@ -328,9 +361,11 @@ function informeSinEnvio(adaptador: Adaptador, fila: FilaDePagina, resultado: Re
   return informe.length ? informe : [{ ...base, campo: "", en_la_pagina: "" }];
 }
 
-// The docente has to see every adjusted value before saving: the row goes yellow, with the reason.
+// The docente has to see every adjusted value before saving: the row goes yellow, with the
+// reason. Not when the act already holds Aula Manager's own value and computes its condition.
 function conAjustes(progreso: Progreso): Progreso {
   for (const [nombre, propio] of Object.entries(progreso.ajustados)) {
+    if (progreso.conValorPropio.includes(nombre)) continue;
     progreso.avisos.push(`${nombre}: va ${progreso.campos[nombre]}, en Aula Manager es ${propio} (ajustado para que el acta calcule la condición de la cátedra)`);
     progreso.revisar = true;
   }
@@ -368,7 +403,7 @@ export async function completar(adaptador: Adaptador, documento: Document, envio
     if (!alumno) return sinTocar(adaptador, fila, "no_encontrado");
     const campos = alumno.instancias[fila.instancia];
     if (!campos || Object.keys(campos).length === 0) return sinTocar(adaptador, fila, "sin_datos");
-    return conAjustes({ fila, campos, ajustados: alumno.ajustados?.[fila.instancia] ?? {}, problemas: [], diferencias: [], avisos: [], informe: [], escritos: 0, revisar: false });
+    return { fila, campos, ajustados: alumno.ajustados?.[fila.instancia] ?? {}, problemas: [], diferencias: [], avisos: [], informe: [], escritos: 0, revisar: false, aConfirmar: [], conValorPropio: [] };
   });
   const enCurso = enOrdenDePagina.filter((r): r is Progreso => "campos" in r);
   for (const progreso of enCurso) primeraVuelta(adaptador, progreso, sobrescribir, vacios);
@@ -378,7 +413,7 @@ export async function completar(adaptador: Adaptador, documento: Document, envio
     if (enCurso.some((p) => p.escritos > 0)) await adaptador.esperarRecalculo?.(documento);
     for (const progreso of pendientes) segundaVuelta(adaptador, progreso, sobrescribir, vacios);
   }
-  for (const progreso of enCurso) cerrarInforme(adaptador, progreso, vacios);
+  for (const progreso of enCurso) conAjustes(cerrarInforme(adaptador, progreso, vacios));
   const filas = enOrdenDePagina.map((r) => ("campos" in r ? resultado(r) : r));
   const cuantos = { completado: 0, para_revisar: 0, ya_tenia: 0, difiere: 0, con_problemas: 0, no_encontrado: 0, sin_datos: 0 };
   for (const r of filas) cuantos[r.estado] += 1;

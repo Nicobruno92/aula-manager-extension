@@ -40,6 +40,11 @@ export interface Adaptador {
   // Why a value cannot go into this platform's field (null when it can): checked
   // before anything in the row is written.
   formato?(nombre: string, valor: string): string | null;
+  // A value already on the page that differs from Aula Manager's but means the same
+  // grade the way this platform's docentes write it (on the CBC, a 2 for a failed 3:
+  // many avoid the 3). Accepted only when what the platform computes (``calculados``)
+  // still matches Aula Manager's; otherwise it is a difference like any other.
+  equivalente?(nombre: string, enLaPagina: string, enAulaManager: string): boolean;
   // Fields the platform derives from others (the CBC's Condición). Never written:
   // after the recalculation, what the row shows is compared with what was sent.
   calculados?: string[];

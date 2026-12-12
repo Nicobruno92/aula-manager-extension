@@ -294,6 +294,63 @@ describe("completar el acta de una comisión", () => {
   });
 });
 
+// The fake act holds 41000002 with 7 and 5 (EXA), 41000004 with 8 and 9 (PROM) and
+// 41000005 with 3 and 2 (INS).
+function conAjuste(dni: string, regularidad: Record<string, string>, propios: Record<string, string>): Envio {
+  return { ...BASE, alumnos: [{ dni, instancias: { regularidad }, ajustados: { regularidad: propios } }] };
+}
+
+function filaDelResumen(resumen: Awaited<ReturnType<typeof completar>>, dni: string) {
+  return resumen.filas.find((r) => r.fila.documento === dni)!;
+}
+
+describe("lo que el acta tiene distinto pero da la misma condición", () => {
+  test("un 2 donde Aula Manager tiene 3 coincide: muchos docentes evitan el 3", async () => {
+    const documento = abrir("cbc_regulares.html");
+    const resumen = await completar(cbc, documento, envio([["41000005", { primer_parcial: "3", segundo_parcial: "3", condicion: "INS" }]]), false);
+    const fila = filaDelResumen(resumen, "41000005");
+    expect(fila.estado).toBe("ya_tenia");
+    expect(fila.diferencias).toEqual([]);
+    expect(fila.informe).toContainEqual({ documento: "41000005", instancia: "regularidad", campo: "segundo_parcial", en_la_pagina: "2", en_aula_manager: "3", resultado: "coincide" });
+    expect(celda(documento, "41000005", "segundo_parcial")).toBe("2");
+  });
+
+  test("el 2 por 3 no se acepta si el acta calcula otra condición", async () => {
+    const documento = abrir("cbc_regulares.html");
+    const resumen = await completar(cbc, documento, envio([["41000005", { primer_parcial: "3", segundo_parcial: "3", condicion: "EXA" }]]), false);
+    const fila = filaDelResumen(resumen, "41000005");
+    expect(fila.estado).toBe("difiere");
+    expect(fila.diferencias).toEqual(["segundo_parcial: acta 2 · Aula Manager 3", "condicion: acta INS · Aula Manager EXA"]);
+  });
+
+  test("solo el 2 por 3: un 1 por 3, o un 2 por 3 en la nota del final, siguen siendo diferencias", () => {
+    expect(cbc.equivalente!("segundo_parcial", "1", "3")).toBe(false);
+    expect(cbc.equivalente!("primer_parcial", "3", "2")).toBe(false);
+    expect(cbc.equivalente!("nota", "2", "3")).toBe(false);
+  });
+
+  test("la nota real de un parcial que Aula Manager mandó bajado coincide si el acta da la condición, sin aviso de ajuste", async () => {
+    const documento = abrir("cbc_regulares.html");
+    // Aula Manager sends 4 (its own grade is 7) so the act computes EXA; the act holds the 7 and already gives EXA.
+    const resumen = await completar(cbc, documento, conAjuste("41000002", { primer_parcial: "4", segundo_parcial: "5", condicion: "EXA" }, { primer_parcial: "7" }), false);
+    const fila = filaDelResumen(resumen, "41000002");
+    expect(fila.estado).toBe("ya_tenia");
+    expect(fila.avisos).toEqual([]);
+    expect(fila.informe).toContainEqual({ documento: "41000002", instancia: "regularidad", campo: "primer_parcial", en_la_pagina: "7", en_aula_manager: "4", resultado: "coincide", ajustado_desde: "7" });
+    expect(celda(documento, "41000002", "primer_parcial")).toBe("7");
+  });
+
+  test("con la nota real el acta calcula otra condición: diferencia, con el aviso del ajuste", async () => {
+    const documento = abrir("cbc_regulares.html");
+    // A recuperatorio blocks the promotion: Aula Manager lowers the 8 to 6 so the act gives EXA, but the act holds 8 and 9 (PROM).
+    const resumen = await completar(cbc, documento, conAjuste("41000004", { primer_parcial: "6", segundo_parcial: "9", condicion: "EXA" }, { primer_parcial: "8" }), false);
+    const fila = filaDelResumen(resumen, "41000004");
+    expect(fila.estado).toBe("difiere");
+    expect(fila.diferencias).toEqual(["primer_parcial: acta 8 · Aula Manager 6", "condicion: acta PROM · Aula Manager EXA"]);
+    expect(fila.avisos).toContain("primer_parcial: va 6, en Aula Manager es 8 (ajustado para que el acta calcule la condición de la cátedra)");
+  });
+});
+
 describe("actas que no se completan", () => {
   test("un acta «Incorporada» no se toca y el recuadro lo avisa", async () => {
     const documento = abrir("cbc_incorporada.html");

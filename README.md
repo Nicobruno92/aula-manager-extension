@@ -20,8 +20,9 @@ Al instalarla se abre una página que explica qué hace con los datos; hasta que
 Sin marcar «Reemplazar lo que ya está cargado», la extensión no pisa nada: lo que falta se carga y lo que ya está se compara con Aula Manager.
 
 - Un campo vacío, o con «A» en el CBC (lo que muestra antes de que se cargue nada), se carga.
-- Un campo con valor se compara sin tildes ni mayúsculas, sin ceros a la izquierda («07» es «7») y con «ausente» igual a «A». Si es igual, **coincide**. Si es distinto, no se escribe y la fila queda en naranja con el detalle: `segundo_parcial: acta 2 · Aula Manager 3`.
+- Un campo con valor se compara sin tildes ni mayúsculas, sin ceros a la izquierda («07» es «7») y con «ausente» igual a «A». Si es igual, **coincide**. Si es distinto, no se escribe y la fila queda en naranja con el detalle: `segundo_parcial: acta 2 · Aula Manager 4`.
 - Vacío o «A» contra una «A» de Aula Manager también coincide.
+- En el CBC, dos valores distintos coinciden si el acta calcula la condición que espera Aula Manager: un **2 donde Aula Manager tiene 3** en un parcial (muchos docentes evitan el 3) y la **nota real de un parcial que Aula Manager mandó bajado** (el ajuste solo hacía falta para la condición; la fila no queda amarilla). Si la condición sale distinta, son diferencias.
 - En el CBC la condición se sigue verificando y nunca se escribe. Si no es la esperada porque la fila ya tenía una nota distinta, o porque la extensión no cargó nada, es una diferencia (naranja); si el acta la calculó de lo que la extensión acaba de cargar, es un problema (rojo). Una nota para un PROM o un INS, cuya caja está bloqueada y muestra la cursada, se compara con esa cursada.
 
 Con «Reemplazar» marcado, los valores distintos se pisan con los de Aula Manager.
