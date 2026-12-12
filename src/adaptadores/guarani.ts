@@ -42,6 +42,7 @@ export const guarani: Adaptador = {
   id: "guarani",
   nombre: "SIU-Guaraní",
   plataforma: "guarani",
+  camposDelActa: Object.keys(DATA_TIPO),
 
   reconoce(documento) {
     // The loading pages hold the grade form inside the «renglones» pagelet.

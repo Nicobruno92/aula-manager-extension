@@ -64,6 +64,9 @@ const BOTON_ABRIR_ACTA = "abrir acta";
 const SELECTOR_CHIP = ".titulo_acta .chip-estado, .chip-estado, mat-chip, .mat-mdc-chip";
 const ESTADO_SIN_ABRIR = "nunca editada";
 const ESTADO_CERRADA = "incorporada";
+// The side panel's title («Comisión 99901», «Examen FINAL») and period («Segundo Cuatrimestre de 2026»).
+const SELECTOR_TITULO = ".titulo_acta h4";
+const SELECTOR_PERIODO = ".titulo_acta .periodo-acta";
 
 const SELECTOR_TABLA_DE_NOTAS = "table.tabla-notas";
 // The libres act and older Angular Material may render <mat-table> with ARIA roles instead.
@@ -96,11 +99,16 @@ function textoDe(elemento: Element | null | undefined): string {
   return normalizar(elemento?.textContent ?? "");
 }
 
-// «lock_open Abrir Acta» → «abrir acta»: the text a person reads, without the icon's name.
-function textoSinIconos(elemento: Element): string {
+// «lock_open Abrir Acta» → «Abrir Acta»: the text a person reads, without the icon's name.
+function textoVisibleSinIconos(elemento: Element): string {
   const copia = elemento.cloneNode(true) as Element;
   copia.querySelectorAll(SELECTOR_ICONO).forEach((icono) => icono.remove());
-  return textoDe(copia);
+  return (copia.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+// The same, normalized for comparing («abrir acta»).
+function textoSinIconos(elemento: Element): string {
+  return normalizar(textoVisibleSinIconos(elemento));
 }
 
 function celdas(fila: Element): Element[] {
@@ -155,7 +163,7 @@ function esActaDeExamen(documento: Document, acta: TablaDelActa): boolean {
   if (indiceDe(acta.encabezado, COLUMNAS.primer_parcial) === -1) return true;
   if (DIRECCION_DE_EXAMEN.test(documento.location?.href ?? "")) return true;
   // Only the act's own title: the body also holds the extension's panel, with Aula Manager's words.
-  const titulo = documento.querySelector(".titulo_acta h4");
+  const titulo = documento.querySelector(SELECTOR_TITULO);
   return titulo !== null && TITULOS_DE_EXAMEN.some((t) => textoSinIconos(titulo).includes(t));
 }
 
@@ -244,6 +252,8 @@ export const cbc: Adaptador = {
   botones: { guardar: "Grabar Notas", cerrar: "Cerrar Acta" },
   // A grade box nobody loaded yet shows «A» (ausente); it is filled without «Reemplazar».
   vacios: ["a"],
+  // Cursada («promedio») is left out: Aula Manager does not send it, and Condición and Nota already follow from it.
+  camposDelActa: ["primer_parcial", "segundo_parcial", "condicion", "nota"],
   calculados: ["condicion"],
   dependientes: ["nota"],
 
@@ -291,6 +301,19 @@ export const cbc: Adaptador = {
   lugarDelPanel(documento) {
     const tabla = tablaDelActa(documento)!.tabla;
     return (tabla.closest("form") ?? tabla) as HTMLElement;
+  },
+
+  // Only the act's panel, never a row: the report carries no names.
+  descripcion(documento) {
+    const partes = [SELECTOR_TITULO, SELECTOR_PERIODO]
+      .map((selector) => documento.querySelector(selector))
+      .map((elemento) => (elemento ? textoVisibleSinIconos(elemento) : ""))
+      .filter(Boolean);
+    const rango = rangoDelPaginador(documento);
+    return {
+      acta: partes.join(" · ") || documento.title,
+      pagina: rango ? `alumnos ${rango.desde} a ${rango.hasta} de ${rango.total}` : "",
+    };
   },
 
   avisos(documento) {

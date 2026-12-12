@@ -5,6 +5,7 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
 const SALIDA = "dist";
+const SALIDA_DEL_SCRIPT = "dist-script";
 const DESARROLLO = process.env.DESARROLLO === "1";
 const ORIGEN_DE_DESARROLLO = "http://localhost:8000/*";
 
@@ -16,6 +17,7 @@ if (paquete.version !== manifiestoFuente.version) {
 }
 
 rmSync(SALIDA, { recursive: true, force: true });
+rmSync(SALIDA_DEL_SCRIPT, { recursive: true, force: true });
 await build({
   entryPoints: ["src/fondo.ts", "src/puente.ts", "src/pagina.ts", "src/popup.ts", "src/bienvenida.ts"],
   bundle: true,
@@ -24,6 +26,15 @@ await build({
   target: "chrome120",
   outdir: SALIDA,
   define: { __DESARROLLO__: String(DESARROLLO) },
+});
+// The same check for a script injected by hand into an act's page (src/revisar.ts):
+// built apart, so it never goes into the published extension.
+await build({
+  entryPoints: ["src/revisar.ts"],
+  bundle: true,
+  format: "iife",
+  target: "chrome120",
+  outfile: `${SALIDA_DEL_SCRIPT}/aula-manager-actas.js`,
 });
 cpSync("estatico", SALIDA, { recursive: true });
 // AGPL-3.0: the license travels with every copy (guarani-chrome is credited on the welcome page).
@@ -34,4 +45,4 @@ if (DESARROLLO) {
   manifiesto.name += " (desarrollo)";
   writeFileSync(`${SALIDA}/manifest.json`, JSON.stringify(manifiesto, null, 2));
 }
-console.log(`Extensión armada en ${SALIDA}/${DESARROLLO ? ", versión de desarrollo" : ""}`);
+console.log(`Extensión armada en ${SALIDA}/${DESARROLLO ? ", versión de desarrollo" : ""}; el script para inyectar a mano, en ${SALIDA_DEL_SCRIPT}/aula-manager-actas.js`);

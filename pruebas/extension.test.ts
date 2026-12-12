@@ -173,6 +173,27 @@ describe("panel en Guaraní", () => {
   });
 });
 
+// The downloads the page starts (an <a download> clicked by the extension) and the Blobs behind them.
+function vigilarDescargas() {
+  const descargas: string[] = [];
+  const blobs: Blob[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { descargas.push(this.download); });
+  // jsdom has no object URLs.
+  URL.createObjectURL = vi.fn((blob: Blob) => { blobs.push(blob); return "blob:informe"; });
+  URL.revokeObjectURL = vi.fn();
+  return { descargas, blobs };
+}
+
+function leerBlob(blob: Blob): Promise<string> {
+  return new Promise((resolver) => {
+    const lector = new FileReader();
+    lector.onload = () => resolver(lector.result as string);
+    lector.readAsText(blob);
+  });
+}
+
+afterEach(() => vi.restoreAllMocks());
+
 describe("panel en el CBC", () => {
   const CBC: Envio = {
     version: 1, plataforma: "cbc", comision: "99901 · Biología", generado: "2026-11-16T10:00:00-03:00",
@@ -215,6 +236,25 @@ describe("panel en el CBC", () => {
     expect(panel.textContent).toContain("apretá «Grabar Notas» en la plataforma. «Cerrar Acta» lo hacés vos.");
   });
 
+  test("después de completar, «Bajar el informe» descarga el CSV sin nombres y sin tocar el acta", async () => {
+    const panel = await abrirPanel("cbc_regulares.html", CBC);
+    const bajar = Array.from(panel.querySelectorAll("button")).find((b) => b.textContent === "Bajar el informe")!;
+    // Nothing to download before the first «Completar».
+    expect(bajar.hidden).toBe(true);
+    panel.querySelector<HTMLButtonElement>(".am-boton")!.click();
+    await vi.waitFor(() => expect(bajar.hidden).toBe(false), { timeout: 3000 });
+    const { descargas, blobs } = vigilarDescargas();
+    bajar.click();
+    expect(descargas).toEqual([expect.stringMatching(/^informe-comision-99901-\d{4}-\d{2}-\d{2}\.csv$/)]);
+    const csv = await leerBlob(blobs[0]);
+    expect(csv).toContain("# acta: Comisión 99901 · Segundo Cuatrimestre de 2026");
+    expect(csv).toContain("documento,instancia,campo,en_la_pagina,en_aula_manager,resultado");
+    expect(csv).toContain("41000001,regularidad,nota,A,5,cargado");
+    expect(csv).toContain("41000000,regularidad,primer_parcial,A,,no_esta_en_aula_manager");
+    expect(csv).not.toMatch(/ALUMNO|PRUEBA/);
+    expect(document.body.dataset.grabado).toBeUndefined();
+  });
+
   test("en un acta sin abrir avisa antes de completar", async () => {
     const panel = await abrirPanel("cbc_sin_abrir.html", CBC);
     expect(panel.querySelector(".am-alerta")!.textContent).toContain("Abrir Acta");
@@ -224,5 +264,45 @@ describe("panel en el CBC", () => {
     const panel = await abrirPanel("cbc_regulares.html", ENVIO);
     expect(panel.querySelector(".am-boton")).toBeNull();
     expect(panel.textContent).toContain("No hay notas para Actas del CBC");
+  });
+});
+
+describe("el script para inyectar a mano (sin el ícono)", () => {
+  const ENVIO_CBC: Envio = {
+    version: 1, plataforma: "cbc", comision: "99901 · Biología", generado: "2026-12-12T10:00:00-03:00",
+    alumnos: [
+      { dni: "41000001", instancias: { regularidad: { primer_parcial: "6", segundo_parcial: "4", condicion: "EXA", nota: "5" } } },
+      { dni: "41000005", instancias: { regularidad: { primer_parcial: "3", segundo_parcial: "3", condicion: "INS" } } },
+    ],
+  };
+
+  async function cargar(pagina: string) {
+    const html = readFileSync(join(__dirname, "paginas", pagina), "utf-8");
+    document.documentElement.innerHTML = new DOMParser().parseFromString(html, "text/html").documentElement.innerHTML;
+    for (const script of document.querySelectorAll("script")) new Function("document", script.textContent!)(document);
+    await import("../src/revisar");
+    return (globalThis as any).aulaManagerActas;
+  }
+
+  test("completa, verifica, marca y devuelve el informe y el CSV; con «bajar» lo descarga", async () => {
+    const actas = await cargar("cbc_regulares.html");
+    const { descargas } = vigilarDescargas();
+    const revision = await actas.revisar(JSON.parse(JSON.stringify(ENVIO_CBC)), { bajar: true });
+    expect(revision.cuantos).toMatchObject({ completado: 1, difiere: 1, no_encontrado: 4 });
+    expect(revision.informe).toContainEqual({ documento: "41000005", instancia: "regularidad", campo: "segundo_parcial", en_la_pagina: "2", en_aula_manager: "3", resultado: "difiere" });
+    expect(revision.csv).toContain("41000005,regularidad,segundo_parcial,2,3,difiere");
+    expect(revision.encabezado.acta).toBe("Comisión 99901 · Segundo Cuatrimestre de 2026");
+    expect(descargas).toHaveLength(1);
+    expect(document.querySelectorAll("tbody tr")[5].classList.contains("am-difiere")).toBe(true);
+    expect(document.querySelector<HTMLInputElement>("#n2_5")!.value).toBe("2");
+    expect(document.body.dataset.grabado).toBeUndefined();
+  });
+
+  test("rechaza un envío de otra plataforma o mal formado, sin tocar nada", async () => {
+    const actas = await cargar("cbc_regulares.html");
+    const antes = document.body.innerHTML;
+    await expect(actas.revisar({ ...ENVIO_CBC, plataforma: "guarani" })).rejects.toThrow("guarani");
+    await expect(actas.revisar({ ...ENVIO_CBC, alumnos: [{ dni: "Ana", instancias: {} }] })).rejects.toThrow("DNI");
+    expect(document.body.innerHTML).toBe(antes);
   });
 });

@@ -27,8 +27,15 @@ export interface Adaptador {
   filas(documento: Document): FilaDePagina[];
   // Where the panel goes: right before this element.
   lugarDelPanel(documento: Document): HTMLElement;
+  // Every field this platform's rows may hold, in the envío's names: the report lists
+  // them for a row Aula Manager did not send, and flags a loaded one it has no data for.
+  camposDelActa?: string[];
+  // What the report's header says about the page: which act, and which part of it
+  // when the platform paginates («alumnos 1 a 10 de 37»). Default: the page's title.
+  descripcion?(documento: Document): { acta: string; pagina: string };
   // What a field shows before anyone loaded a grade («A» on a CBC act just opened):
-  // such a field counts as empty, so it is filled without «Reemplazar».
+  // such a field counts as empty, so it is filled without «Reemplazar», and it
+  // coincides with an «A» sent by Aula Manager.
   vacios?: string[];
   // Why a value cannot go into this platform's field (null when it can): checked
   // before anything in the row is written.

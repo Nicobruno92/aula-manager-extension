@@ -212,14 +212,27 @@ describe("completar el acta de una comisión", () => {
     expect(celda(documento, "41000001", "primer_parcial")).toBe("6");
   });
 
-  test("una nota con el casillero bloqueado por la condición queda en amarillo y no se fuerza", async () => {
+  test("una nota para un PROM se compara con la caja bloqueada, que muestra la cursada, y no se fuerza", async () => {
     const documento = abrir("cbc_regulares.html");
     const conNota = envio([["41000000", { primer_parcial: "8", segundo_parcial: "7", condicion: "PROM", nota: "9" }]]);
     const resumen = await completar(cbc, documento, conNota, false);
-    expect(resumen.filas[0].estado).toBe("para_revisar");
-    expect(resumen.filas[0].avisos).toEqual(["la plataforma no deja cargar nota con la condición de esta fila: «9» no se cargó"]);
+    expect(resumen.filas[0].estado).toBe("difiere");
+    expect(resumen.filas[0].diferencias).toEqual(["nota: acta 8 · Aula Manager 9"]);
     expect(celda(documento, "41000000", "nota")).toBe("8");
-    expect(resumen.cuantos.para_revisar).toBe(1);
+    // The same cursada as Aula Manager's coincides.
+    const igual = await completar(cbc, abrir("cbc_regulares.html"), envio([["41000000", { primer_parcial: "8", segundo_parcial: "7", condicion: "PROM", nota: "8" }]]), false);
+    expect(igual.filas[0].estado).toBe("completado");
+    expect(igual.filas[0].informe.find((f) => f.campo === "nota")!.resultado).toBe("coincide");
+  });
+
+  test("una nota que no entra porque la caja quedó bloqueada en «A» queda en amarillo", async () => {
+    const documento = abrir("cbc_regulares.html");
+    // A/A: the act computes AUS and keeps Nota locked with «A».
+    const ausente = envio([["41000000", { primer_parcial: "A", segundo_parcial: "A", condicion: "AUS", nota: "5" }]]);
+    const resumen = await completar(cbc, documento, ausente, false);
+    expect(resumen.filas[0].estado).toBe("para_revisar");
+    expect(resumen.filas[0].avisos).toEqual(["la plataforma no deja cargar nota con la condición de esta fila: «5» no se cargó"]);
+    expect(resumen.filas[0].informe.find((f) => f.campo === "nota")!.resultado).toBe("problema");
   });
 
   test("cada caja se llena como lo haría una persona: input, change y salir de la caja; la nota, después del recálculo", async () => {
@@ -241,7 +254,10 @@ describe("completar el acta de una comisión", () => {
     const otra = envio([["41000002", { primer_parcial: "9", segundo_parcial: "9", condicion: "PROM" }]]);
     const sinReemplazar = await completar(cbc, documento, otra, false);
     expect(celda(documento, "41000002", "primer_parcial")).toBe("7");
-    expect(sinReemplazar.filas[2].problemas).toEqual(["el acta calculó «EXA», Aula Manager esperaba «PROM»"]);
+    expect(sinReemplazar.filas[2].estado).toBe("difiere");
+    expect(sinReemplazar.filas[2].diferencias).toEqual([
+      "primer_parcial: acta 7 · Aula Manager 9", "segundo_parcial: acta 5 · Aula Manager 9", "condicion: acta EXA · Aula Manager PROM",
+    ]);
     const reemplazando = await completar(cbc, documento, otra, true);
     expect(celda(documento, "41000002", "condicion")).toBe("PROM");
     expect(reemplazando.filas[2].estado).toBe("completado");
@@ -255,7 +271,8 @@ describe("completar el acta de una comisión", () => {
     // Once the final is in, it is not overwritten without «Reemplazar».
     const otraVez = await completar(cbc, documento, envio([["41000002", { primer_parcial: "7", segundo_parcial: "5", condicion: "EXA", nota: "8" }]]), false);
     expect(celda(documento, "41000002", "nota")).toBe("6");
-    expect(otraVez.filas[2].estado).toBe("ya_tenia");
+    expect(otraVez.filas[2].estado).toBe("difiere");
+    expect(otraVez.filas[2].diferencias).toEqual(["nota: acta 6 · Aula Manager 8"]);
   });
 
   test("una nota o una condición que el acta no acepta deja la fila entera sin tocar", async () => {
@@ -396,7 +413,8 @@ describe("completar el acta de final", () => {
     const resumen = await completar(cbc, documento, final([["41000000", "7"], ["41000001", "A"], ["41000002", "9"], ["41000003", "10"]]), false);
     const notas = Array.from(documento.querySelectorAll<HTMLInputElement>("input.nota")).map((c) => c.value);
     expect(notas).toEqual(["7", "A", "6", "10", "2"]);
-    expect(resumen.filas.map((r) => r.estado)).toEqual(["completado", "completado", "ya_tenia", "completado", "no_encontrado"]);
+    // «A» sent for a box with «A» coincides; 9 for a box with 6 is a difference, left as it was.
+    expect(resumen.filas.map((r) => r.estado)).toEqual(["completado", "ya_tenia", "difiere", "completado", "no_encontrado"]);
     expect(eventos.slice(0, 4)).toEqual(["input:n1_0", "change:n1_0", "blur:n1_0", "focusout:n1_0"]);
   });
 
@@ -422,7 +440,7 @@ describe("completar el acta de libres", () => {
     const resumen = await completar(cbc, documento, datos, false);
     const cajas = documento.querySelectorAll<HTMLInputElement>("input[name^='nota_']");
     expect([cajas[0].value, cajas[1].value]).toEqual(["A", "7"]);
-    expect(resumen.cuantos).toEqual({ completado: 1, para_revisar: 0, ya_tenia: 0, con_problemas: 0, no_encontrado: 1, sin_datos: 0 });
+    expect(resumen.cuantos).toEqual({ completado: 1, para_revisar: 0, ya_tenia: 0, difiere: 0, con_problemas: 0, no_encontrado: 1, sin_datos: 0 });
   });
 
   test("una condición mandada al acta de libres es un problema, no se ignora", async () => {

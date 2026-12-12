@@ -69,7 +69,12 @@ describe("completar la cursada", () => {
     const documento = abrir("guarani_cursada.html");
     const resumen = await completar(guarani, documento, CURSADA, false);
     expect(valor(documento, "renglones[1002][cond_regularidad]")).toBe("Regular");
-    expect(resumen.cuantos).toEqual({ completado: 2, para_revisar: 0, ya_tenia: 1, con_problemas: 0, no_encontrado: 1, sin_datos: 0 });
+    expect(valor(documento, "renglones[1002][fecha_regular]")).toBe("01/07/2026");
+    // What it had differs from Aula Manager: compared, never overwritten.
+    expect(resumen.cuantos).toEqual({ completado: 2, para_revisar: 0, ya_tenia: 0, difiere: 1, con_problemas: 0, no_encontrado: 1, sin_datos: 0 });
+    expect(resumen.filas[1].diferencias).toEqual([
+      "fecha: acta 01/07/2026 · Aula Manager 12/12/2026", "condicion: acta Regular · Aula Manager Libre", "resultado: acta Aprobado · Aula Manager Reprobado",
+    ]);
     await completar(guarani, documento, CURSADA, true);
     expect(valor(documento, "renglones[1002][cond_regularidad]")).toBe("Libre");
   });
