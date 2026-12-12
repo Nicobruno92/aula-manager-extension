@@ -12,6 +12,7 @@ import type { Envio } from "./envio";
 const ID_DEL_PANEL = "aula-manager-panel";
 const CLASES: Record<Estado, string> = {
   completado: "am-completado",
+  para_revisar: "am-para-revisar",
   ya_tenia: "am-ya-tenia",
   con_problemas: "am-con-problemas",
   no_encontrado: "am-no-encontrado",
@@ -19,8 +20,9 @@ const CLASES: Record<Estado, string> = {
 };
 const LEYENDAS: Record<Estado, string> = {
   completado: "completados",
+  para_revisar: "completados con algo para revisar",
   ya_tenia: "ya tenían nota (no se tocaron)",
-  con_problemas: "con problemas (no se tocaron)",
+  con_problemas: "con problemas (revisá el detalle)",
   no_encontrado: "no están en lo que mandó Aula Manager",
   sin_datos: "sin datos para esta acta",
 };
@@ -79,8 +81,11 @@ function panel(adaptador: Adaptador, envio: Envio | null): HTMLElement {
   mostrarAvisos(avisosDeLaPagina, adaptador);
   const botones = adaptador.botones ?? { guardar: "Guardar", cerrar: "Cerrar y firmar el acta" };
   const aviso = elemento("p", `Revisá las filas marcadas y apretá «${botones.guardar}» en la plataforma. «${botones.cerrar}» lo hacés vos.`, "am-aviso");
-  boton.addEventListener("click", () => {
-    const resumen = completar(adaptador, document, envio, sobrescribir.checked);
+  boton.addEventListener("click", async () => {
+    // The CBC recalculates after the parciales go in: the button waits, so it is not pressed twice meanwhile.
+    boton.disabled = true;
+    const resumen = await completar(adaptador, document, envio, sobrescribir.checked);
+    boton.disabled = false;
     marcar(resumen);
     mostrarResumen(lista, resumen);
     mostrarAvisos(avisosDeLaPagina, adaptador);

@@ -10,6 +10,9 @@ export const VERSION_DEL_ENVIO = 1;
 export type Instancia = "regularidad" | "promocion" | "examen";
 
 // Field name → value as the platform shows it ("Regular", "Aprobado", "7", "12/12/2026").
+// On the CBC (instancia «regularidad»): primer_parcial and segundo_parcial («0»…«10» or
+// «A»), nota only for EXA with the final taken, and condicion (PROM, EXA, INS, AUS),
+// which is never written: it is what the act must compute, and it is checked.
 export type Campos = Record<string, string>;
 
 export interface AlumnoEnviado {
@@ -19,7 +22,7 @@ export interface AlumnoEnviado {
 
 export interface Envio {
   version: number;
-  plataforma: string; // "guarani" for now: which adapters may use it
+  plataforma: string; // "guarani" or "cbc": which adapters may use it
   comision: string; // shown to the docente, so they know whose grades are loaded
   generado: string; // ISO time, from Aula Manager
   alumnos: AlumnoEnviado[];

@@ -148,6 +148,7 @@ describe("panel en Guaraní", () => {
     const panel = await abrirPanel(ENVIO);
     expect(panel.textContent).toContain("Notas de 70802 · Biología: 1 alumnos");
     panel.querySelector<HTMLButtonElement>(".am-boton")!.click();
+    await vi.waitFor(() => expect(document.getElementById("renglon_1001")!.classList.contains("am-completado")).toBe(true));
     const condicion = document.querySelector<HTMLSelectElement>('[name="renglones[1001][cond_regularidad]"]')!;
     expect(condicion.selectedOptions[0].textContent!.trim()).toBe("Regular");
     expect(document.getElementById("renglon_1001")!.classList.contains("am-completado")).toBe(true);
@@ -175,12 +176,14 @@ describe("panel en Guaraní", () => {
 describe("panel en el CBC", () => {
   const CBC: Envio = {
     version: 1, plataforma: "cbc", comision: "99901 · Biología", generado: "2026-11-16T10:00:00-03:00",
-    alumnos: [{ dni: "41000000", instancias: { regularidad: { condicion: "PROM", nota: "8" } } }],
+    alumnos: [{ dni: "41000001", instancias: { regularidad: { primer_parcial: "6", segundo_parcial: "4", condicion: "EXA", nota: "5" } } }],
   };
 
   async function abrirPanel(pagina: string, envio: Envio | null) {
     const html = readFileSync(join(__dirname, "paginas", pagina), "utf-8");
     document.documentElement.innerHTML = new DOMParser().parseFromString(html, "text/html").documentElement.innerHTML;
+    // innerHTML never runs scripts: the one that imitates the act's Angular is run here.
+    for (const script of document.querySelectorAll("script")) new Function("document", script.textContent!)(document);
     const { falso } = chromeFalso();
     falso.runtime.sendMessage.mockResolvedValue({ ok: true, envio });
     vi.stubGlobal("chrome", falso);
@@ -192,13 +195,21 @@ describe("panel en el CBC", () => {
   test("se elige solo, completa y marca sin tocar los botones del acta", async () => {
     const panel = await abrirPanel("cbc_regulares.html", CBC);
     expect(panel.textContent).toContain("Actas del CBC");
+    // Outside the act's form: the panel is no part of what the act sends.
+    expect(panel.nextElementSibling!.tagName).toBe("FORM");
+    expect(panel.closest("form")).toBeNull();
     const clics: string[] = [];
     document.querySelectorAll("#grabar, #cerrar, #listar").forEach((b) => b.addEventListener("click", () => clics.push(b.id)));
-    panel.querySelector<HTMLButtonElement>(".am-boton")!.click();
+    const boton = panel.querySelector<HTMLButtonElement>(".am-boton")!;
+    boton.click();
+    // While the act recalculates, the button waits.
+    expect(boton.disabled).toBe(true);
     const filas = document.querySelectorAll("tbody tr");
-    expect(filas[0].classList.contains("am-completado")).toBe(true);
-    expect(filas[3].classList.contains("am-no-encontrado")).toBe(true);
-    expect(document.querySelector<HTMLInputElement>('[name="nota_0"]')!.value).toBe("8");
+    await vi.waitFor(() => expect(filas[1].classList.contains("am-completado")).toBe(true), { timeout: 3000 });
+    expect(boton.disabled).toBe(false);
+    expect(filas[0].classList.contains("am-no-encontrado")).toBe(true);
+    expect(document.querySelector<HTMLInputElement>("#n3_1")!.value).toBe("5");
+    expect(document.body.dataset.grabado).toBeUndefined();
     expect(clics).toEqual([]);
     // The closing notice names the CBC's own buttons, not Guaraní's.
     expect(panel.textContent).toContain("apretá «Grabar Notas» en la plataforma. «Cerrar Acta» lo hacés vos.");

@@ -8,8 +8,10 @@
 .am-alerta { padding: 6px 8px; border-left: 4px solid #b7791f; background: #fff3c4; }
 /* A row is a <tr> (Guaraní, CBC) or a <mat-row> with role="cell" children (Angular Material). */
 tr.am-completado > td, .am-completado > [role="cell"] { background: #d8f2e1 !important; }
-tr.am-ya-tenia > td, .am-ya-tenia > [role="cell"] { background: #fff3c4 !important; }
+tr.am-ya-tenia > td, tr.am-para-revisar > td,
+.am-ya-tenia > [role="cell"], .am-para-revisar > [role="cell"] { background: #fff3c4 !important; }
 tr.am-con-problemas > td, tr.am-no-encontrado > td,
 .am-con-problemas > [role="cell"], .am-no-encontrado > [role="cell"] { background: #f9d4d0 !important; }
 li.am-completado { color: #2f6b4f; }
+li.am-para-revisar { color: #8a5a00; }
 li.am-con-problemas, li.am-no-encontrado, li.am-detalle { color: #9b2c1f; }
