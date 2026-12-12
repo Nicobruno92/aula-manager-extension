@@ -248,7 +248,7 @@ describe("panel en el CBC", () => {
     expect(descargas).toEqual([expect.stringMatching(/^informe-comision-99901-\d{4}-\d{2}-\d{2}\.csv$/)]);
     const csv = await leerBlob(blobs[0]);
     expect(csv).toContain("# acta: Comisión 99901 · Segundo Cuatrimestre de 2026");
-    expect(csv).toContain("documento,instancia,campo,en_la_pagina,en_aula_manager,resultado");
+    expect(csv).toContain("documento,instancia,campo,en_la_pagina,en_aula_manager,resultado,ajustado_desde");
     expect(csv).toContain("41000001,regularidad,nota,A,5,cargado");
     expect(csv).toContain("41000000,regularidad,primer_parcial,A,,no_esta_en_aula_manager");
     expect(csv).not.toMatch(/ALUMNO|PRUEBA/);

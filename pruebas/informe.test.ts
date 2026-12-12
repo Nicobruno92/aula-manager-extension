@@ -117,6 +117,23 @@ describe("verificar sin reemplazar", () => {
     expect(lineas(resumen.filas[5].informe)[1]).toEqual(["41000005", "segundo_parcial", "2", "3", "cargado"]);
   });
 
+  test("un parcial que Aula Manager mandó ajustado se carga, la fila queda para revisar y el informe dice el valor propio", async () => {
+    const documento = abrir("cbc_regulares.html");
+    // 41000000 has «A» and «A». The cátedra says EXA for 8 (recuperatorio) and 8: Aula Manager sends the 8 as 4.
+    const ajustado: Envio = {
+      ...envio([["41000000", { primer_parcial: "4", segundo_parcial: "8", condicion: "EXA" }]]),
+    };
+    ajustado.alumnos[0].ajustados = { regularidad: { primer_parcial: "8" } };
+    const resumen = await completar(cbc, documento, ajustado, false);
+    expect(caja(documento, "n1_0").value).toBe("4");
+    expect(resumen.filas[0].estado).toBe("para_revisar");
+    expect(resumen.filas[0].avisos).toEqual(["primer_parcial: va 4, en Aula Manager es 8 (ajustado para que el acta calcule la condición de la cátedra)"]);
+    expect(resumen.filas[0].informe.find((f) => f.campo === "primer_parcial")).toMatchObject({ en_aula_manager: "4", ajustado_desde: "8", resultado: "cargado" });
+    expect(resumen.filas[0].informe.find((f) => f.campo === "segundo_parcial")?.ajustado_desde).toBeUndefined();
+    const csv = informeCsv(resumen.informe, { acta: "Comisión 99901", pagina: "", fecha: "2026-12-12T00:00:00.000Z", comision: "x" });
+    expect(csv).toContain("41000000,regularidad,primer_parcial,A,4,cargado,8");
+  });
+
   test("una condición distinta que viene de una nota distinta es una diferencia, no un problema, y la nota no se carga", async () => {
     const documento = abrir("cbc_regulares.html");
     // The act has 7 and 5 (EXA); Aula Manager, 7 and 8 (PROM).
@@ -206,9 +223,9 @@ describe("el informe en CSV", () => {
       "# pagina: alumnos 1 a 6 de 6",
       "# fecha: 2026-12-12T15:30:00.000Z",
       "# aula_manager: 99901 · Biología",
-      "documento,instancia,campo,en_la_pagina,en_aula_manager,resultado",
+      "documento,instancia,campo,en_la_pagina,en_aula_manager,resultado,ajustado_desde",
     ]);
-    expect(renglones).toContain("41000005,regularidad,segundo_parcial,2,3,difiere");
+    expect(renglones).toContain("41000005,regularidad,segundo_parcial,2,3,difiere,");
     expect(renglones).toHaveLength(5 + resumen.informe.length);
     // Every «Apellido y Nombre» of the act stays out.
     const nombres = Array.from(documento.querySelectorAll(".cdk-column-apenom")).map((c) => c.textContent!.trim()).filter((n) => n && n !== "Apellido y Nombre");

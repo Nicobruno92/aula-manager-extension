@@ -18,6 +18,10 @@ export type Campos = Record<string, string>;
 export interface AlumnoEnviado {
   dni: string;
   instancias: Partial<Record<Instancia, Campos>>;
+  // Aula Manager's own value of a field the envío sends adjusted, by act row. On the CBC,
+  // a parcial lowered so the act computes the cátedra's condition (the act only averages
+  // the two parciales: it knows nothing of make-ups). Shown to the docente and in the report.
+  ajustados?: Partial<Record<Instancia, Campos>>;
 }
 
 export interface Envio {
@@ -51,7 +55,21 @@ function leerAlumno(datos: unknown): AlumnoEnviado {
   for (const instancia of INSTANCIAS) {
     if (alumno.instancias?.[instancia] !== undefined) instancias[instancia] = leerCampos(alumno.instancias[instancia]);
   }
-  return { dni: alumno.dni, instancias };
+  const ajustados = leerAjustados(alumno.ajustados, instancias);
+  return Object.keys(ajustados).length ? { dni: alumno.dni, instancias, ajustados } : { dni: alumno.dni, instancias };
+}
+
+// Only for fields the same act row sends: an adjustment of something not sent means nothing.
+function leerAjustados(datos: unknown, instancias: AlumnoEnviado["instancias"]): NonNullable<AlumnoEnviado["ajustados"]> {
+  const ajustados: NonNullable<AlumnoEnviado["ajustados"]> = {};
+  for (const instancia of INSTANCIAS) {
+    const enviados = instancias[instancia];
+    const crudos = (datos as Record<string, unknown> | undefined)?.[instancia];
+    if (!enviados || crudos === undefined) continue;
+    const campos = Object.fromEntries(Object.entries(leerCampos(crudos)).filter(([nombre]) => nombre in enviados));
+    if (Object.keys(campos).length) ajustados[instancia] = campos;
+  }
+  return ajustados;
 }
 
 // Data arrives from a web page: its shape is checked, and a new object with only the

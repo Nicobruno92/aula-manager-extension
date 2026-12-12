@@ -139,4 +139,12 @@ describe("leer el envío", () => {
   test("rechaza otra versión", async () => {
     expect(() => leerEnvio({ ...CURSADA, version: 2 })).toThrow("Versión");
   });
+
+  test("los valores ajustados se guardan solo para campos que el envío manda", () => {
+    const alumno = { dni: "41000000", instancias: { regularidad: { primer_parcial: "4" } },
+                     ajustados: { regularidad: { primer_parcial: "8", segundo_parcial: "9", nombre: "Ana" }, examen: { nota: "7" } } };
+    expect(leerEnvio({ ...CURSADA, alumnos: [alumno] }).alumnos[0]).toEqual({
+      dni: "41000000", instancias: { regularidad: { primer_parcial: "4" } }, ajustados: { regularidad: { primer_parcial: "8" } },
+    });
+  });
 });

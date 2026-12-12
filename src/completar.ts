@@ -20,6 +20,10 @@
 //
 // Every row and every field it compared or touched goes into an «informe» (DNI and
 // values only, never a name), which the panel can download as CSV (informe.ts).
+//
+// A field Aula Manager sent adjusted (``ajustados`` in the envío: on the CBC, a parcial
+// lowered so the act computes the cátedra's condition) leaves the row «para_revisar»,
+// with Aula Manager's own value in the row's notices and in the report.
 
 import type { Adaptador, Control, FilaDePagina } from "./adaptadores/adaptador";
 import type { AlumnoEnviado, Campos, Envio, Instancia } from "./envio";
@@ -47,6 +51,7 @@ export interface FilaDeInforme {
   en_la_pagina: string;
   en_aula_manager: string;
   resultado: ResultadoDeCampo;
+  ajustado_desde?: string; // Aula Manager's own value, when ``en_aula_manager`` was sent adjusted
 }
 
 export interface ResultadoDeFila {
@@ -68,6 +73,7 @@ export interface Resumen {
 interface Progreso {
   fila: FilaDePagina;
   campos: Campos;
+  ajustados: Campos; // field → Aula Manager's own value, for the fields sent adjusted
   problemas: string[];
   diferencias: string[];
   avisos: string[];
@@ -162,9 +168,11 @@ function comparar(enLaPagina: string, enAulaManager: string, vacios: string[], s
 }
 
 function anotar(progreso: Progreso, nombre: string, enLaPagina: string, resultado: ResultadoDeCampo): void {
-  const { fila, campos } = progreso;
+  const { fila, campos, ajustados } = progreso;
   const enAulaManager = campos[nombre] ?? "";
-  progreso.informe.push({ documento: fila.documento, instancia: fila.instancia, campo: nombre, en_la_pagina: enLaPagina, en_aula_manager: enAulaManager, resultado });
+  const linea: FilaDeInforme = { documento: fila.documento, instancia: fila.instancia, campo: nombre, en_la_pagina: enLaPagina, en_aula_manager: enAulaManager, resultado };
+  if (nombre in ajustados) linea.ajustado_desde = ajustados[nombre];
+  progreso.informe.push(linea);
   if (resultado === "difiere") progreso.diferencias.push(`${nombre}: acta ${enLaPagina || "(vacía)"} · Aula Manager ${enAulaManager || "(nada)"}`);
 }
 
@@ -320,6 +328,15 @@ function informeSinEnvio(adaptador: Adaptador, fila: FilaDePagina, resultado: Re
   return informe.length ? informe : [{ ...base, campo: "", en_la_pagina: "" }];
 }
 
+// The docente has to see every adjusted value before saving: the row goes yellow, with the reason.
+function conAjustes(progreso: Progreso): Progreso {
+  for (const [nombre, propio] of Object.entries(progreso.ajustados)) {
+    progreso.avisos.push(`${nombre}: va ${progreso.campos[nombre]}, en Aula Manager es ${propio} (ajustado para que el acta calcule la condición de la cátedra)`);
+    progreso.revisar = true;
+  }
+  return progreso;
+}
+
 function estadoDe(progreso: Progreso): Estado {
   if (progreso.problemas.length) return "con_problemas";
   if (progreso.diferencias.length) return "difiere";
@@ -351,7 +368,7 @@ export async function completar(adaptador: Adaptador, documento: Document, envio
     if (!alumno) return sinTocar(adaptador, fila, "no_encontrado");
     const campos = alumno.instancias[fila.instancia];
     if (!campos || Object.keys(campos).length === 0) return sinTocar(adaptador, fila, "sin_datos");
-    return { fila, campos, problemas: [], diferencias: [], avisos: [], informe: [], escritos: 0, revisar: false };
+    return conAjustes({ fila, campos, ajustados: alumno.ajustados?.[fila.instancia] ?? {}, problemas: [], diferencias: [], avisos: [], informe: [], escritos: 0, revisar: false });
   });
   const enCurso = enOrdenDePagina.filter((r): r is Progreso => "campos" in r);
   for (const progreso of enCurso) primeraVuelta(adaptador, progreso, sobrescribir, vacios);

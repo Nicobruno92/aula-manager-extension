@@ -1,5 +1,6 @@
 // The report of one «Completar esta página», as CSV: one line per row and field,
-// with what the page showed, what Aula Manager sent and what happened.
+// with what the page showed, what Aula Manager sent and what happened, and Aula
+// Manager's own value when it sent that field adjusted («ajustado_desde»).
 //
 // Only DNIs and values, never a name: the extension has none from Aula Manager, and
 // it does not copy the act's «Apellido y Nombre». Aula Manager adds the names when it
@@ -9,7 +10,7 @@ import type { Adaptador } from "./adaptadores/adaptador";
 import type { FilaDeInforme } from "./completar";
 import type { Envio } from "./envio";
 
-export const COLUMNAS_DEL_INFORME: (keyof FilaDeInforme)[] = ["documento", "instancia", "campo", "en_la_pagina", "en_aula_manager", "resultado"];
+export const COLUMNAS_DEL_INFORME: (keyof FilaDeInforme)[] = ["documento", "instancia", "campo", "en_la_pagina", "en_aula_manager", "resultado", "ajustado_desde"];
 
 export interface EncabezadoDelInforme {
   acta: string; // what the platform calls the act («Comisión 99901 · Segundo Cuatrimestre de 2026»)
@@ -45,7 +46,7 @@ export function informeCsv(informe: FilaDeInforme[], encabezado: EncabezadoDelIn
     `# fecha: ${encabezado.fecha}`,
     `# aula_manager: ${encabezado.comision}`,
   ].map((texto) => texto.replace(/[\r\n]+/g, " "));
-  const filas = informe.map((f) => linea(COLUMNAS_DEL_INFORME.map((c) => f[c])));
+  const filas = informe.map((f) => linea(COLUMNAS_DEL_INFORME.map((c) => f[c] ?? "")));
   return [...cabecera, linea(COLUMNAS_DEL_INFORME), ...filas].join("\r\n") + "\r\n";
 }
 
