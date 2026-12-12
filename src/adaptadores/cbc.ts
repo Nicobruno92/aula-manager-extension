@@ -60,7 +60,12 @@ function tablaDelActa(documento: Document): { encabezados: string[]; filas: HTML
   return null;
 }
 
+// The real system lives at www3.cbc.uba.ar/actas/ (a commission's act: /actas/comision/<year>/<term>/<code>/…),
+// seen on 2026-12-12. Its address is checked first; the name on the page stays as a fallback (saved pages, tests).
+const DIRECCION_DEL_SISTEMA = /^https?:\/\/www3\.cbc\.uba\.ar\/actas\//;
+
 function esSistemaDeActasCbc(documento: Document): boolean {
+  if (DIRECCION_DEL_SISTEMA.test(documento.location?.href ?? "")) return true;
   const texto = `${normalizar(documento.title)} ${textoDe(documento.body)}`;
   return NOMBRES_DEL_SISTEMA.some((nombre) => texto.includes(nombre));
 }

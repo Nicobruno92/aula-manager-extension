@@ -4,6 +4,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { JSDOM } from "jsdom";
+
 import { adaptadorPara } from "../src/adaptadores";
 import { cbc } from "../src/adaptadores/cbc";
 import { guarani } from "../src/adaptadores/guarani";
@@ -64,6 +66,15 @@ function envioDe(cuantos: number): Envio {
 }
 
 describe("reconocer la página", () => {
+  test("en la dirección real del CBC se reconoce aunque la página no diga el nombre del sistema", () => {
+    const html = readFileSync(join(__dirname, "paginas", "cbc_regulares.html"), "utf-8")
+      .replace(/gesti.{1,2}n de actas cbc|sistema de actas/giu, "");
+    expect(cbc.reconoce(new JSDOM(html, { url: "https://example.org/actas/" }).window.document)).toBe(false);
+    const enElCbc = new JSDOM(html, { url: "https://www3.cbc.uba.ar/actas/comision/2026/1/99901/false" }).window.document;
+    expect(cbc.reconoce(enElCbc)).toBe(true);
+    expect(adaptadorPara(enElCbc)).toBe(cbc);
+  });
+
   test("detecta solo el CBC en sus actas, y no lo confunde con Guaraní", () => {
     for (const pagina of PAGINAS_CBC) {
       expect(adaptadorPara(abrir(pagina))?.id, pagina).toBe("cbc");
